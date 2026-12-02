@@ -1,0 +1,79 @@
+# ===================================================================
+#  SPHALDE — configuration file
+#  Units: masses in h^-1 M_sun, lengths in h^-1 Mpc.
+# ===================================================================
+
+cosmology:
+  H0: 67.66            # km/s/Mpc
+  Om_m: 0.3103         # present matter density (injected into every model
+                       # that accepts Om_m, unless the model sets its own)
+  sigma8: 0.8083       # sigma8 of the reference LCDM model
+  n_s: 0.9665
+  radiation: true      # master switch for radiation (Omega_r0 from T_CMB =
+                       # 2.7255 K and N_eff; Om_de = 1 - Om_m - Om_r). If false,
+                       # no stage uses it. Per-stage settings below.
+  N_eff: 3.046
+
+# Models to run. "params" are passed to the model constructor.
+# Available: EdS, LCDM, wCDM, CPL, NonAbelian (see sphalde/models/)
+models:
+  - name: LCDM
+  - name: wCDM
+    params: {w0: -0.9}
+  - name: CPL              # DESI DR2 BAO + CMB + DES-Y5 best fit (arXiv:2503.14738)
+    params: {w0: -0.752, wa: -0.86}
+  # Dynamical model; its initial conditions can be changed, e.g.
+  # - name: NonAbelian
+  #   params: {omega_i: 5.0e-29}   # omega_i = m^2/H^2 at z_ini; default 0 (no mass term)
+
+# Stages to run: background, collapse, halos, pdf
+# (halos needs collapse; it is added automatically)
+tasks: [background, collapse, halos, pdf]
+
+n_workers: null        # null -> all cores; 1 -> serial (debugging)
+
+collapse:
+  z_max: 10.4          # collapse-redshift grid, uniform in ln a
+  dlna: 0.01
+  meszaros_ic: true    # growing-mode IC with radiation (= f=1 if Om_r=0)
+  radiation: false     # standard convention for delta_c and halo statistics:
+                       # no radiation, so delta_c(z) -> 1.68647 (EdS) at high z.
+                       # true: radiation included (delta_c ~ 1.688 at z = 10).
+                       # Applies to EVERY model (dynamical ones too: their
+                       # Omega_r0 goes into Omega_DE0).
+
+halos:
+  mass_functions: [PS, ST]
+  sigma_method: pk               # pk: sigma(M) from P(k) (same variance as
+                                 #     the PDF module); fit: Viana & Liddle 1996
+  sigma8_normalization: delta_c_ratio
+                                 # delta_c_ratio: sigma8_mod = sigma8 dc_mod(0)/dc_LCDM(0)
+                                 #                (same cluster abundance today)
+                                 # fixed:         same sigma8 for every model
+  mass_bins:
+    - [1.0e13, 1.0e14]
+    - [1.0e14, 1.0e15]
+    - [1.0e15, 1.0e16]
+  M_inf_limits: [1.0e13, 1.0e14, 1.0e15]
+  M_max: 1.0e16
+  z_max_counts: 4.0              # maximum redshift for N^bin(z) and N(z,>M)
+  dndM_redshifts: [0.0, 0.5, 1.0, 2.0]
+  dndM_mass_range: [1.0e12, 1.0e16, 200]
+
+pdf:
+  z_eval: [0.0, 1.0]
+  radii: [10.0, 15.0, 20.0, 25.0, 30.0]
+  a_ini: 1.0e-4                  # initial scale factor of the backscaling
+  z_ini: 19.0                    # redshift of the reference P_L(k)
+  pk_source: symbolic            # symbolic (Bartlett et al. 2023) | class
+  margin: 0.999                  # keep tau < margin * tau_c(z)
+  normalization: rescale         # rescale (Uhlemann et al. 2016, pyLDT) | esscher
+  radiation: true                # radiation dominates at a_ini = 1e-4: keep it
+                                 # (with the Meszaros initial condition) for
+                                 # EVERY model, also those whose constructor
+                                 # does not take Om_r
+
+output:
+  dir: outputs
+  save_data: true
+  plots: true

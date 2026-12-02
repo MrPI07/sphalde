@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sphalde"
+version = "1.1.0"
+description = "Spherical collapse, halos and LDT density PDF for Dark Energy"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Pedro M. Ibarbo-Perlaza", email = "pedro.ibarbo@correounivalle.edu.co" },
+    { name = "J. Bayron Orjuela-Quintana" },
+    { name = "César A. Valenzuela-Toledo" },
+]
+keywords = ["cosmology", "dark energy", "spherical collapse", "halo mass function",
+            "large deviation theory", "large-scale structure"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+class = ["classy"]
+colossus = ["colossus"]
+notebooks = ["jupyter", "colossus"]
+test = ["pytest>=7"]
+
+[project.scripts]
+sphalde = "sphalde.pipeline:cli"
+
+[project.urls]
+Repository = "https://github.com/MrPI07/sphalde"
+Documentation = "https://github.com/MrPI07/sphalde#readme"
+Changelog = "https://github.com/MrPI07/sphalde/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["sphalde*"]
+
+[tool.setuptools.package-data]
+sphalde = ["data/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

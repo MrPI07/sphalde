@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use SPHALDE, please cite the SPHALDE paper and the archived version of the software."
+title: "SPHALDE: Spherical collapse, halos and LDT density PDF for Dark Energy"
+type: software
+version: 1.1.0
+date-released: 2026-11-27
+license: MIT
+repository-code: "https://github.com/MrPI07/sphalde"
+authors:
+  - family-names: "Ibarbo-Perlaza"
+    given-names: "Pedro M."
+    affiliation: "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia"
+    orcid: "https://orcid.org/0000-0001-7374-7613"
+    email: "pedro.ibarbo@correounivalle.edu.co"
+  - family-names: "Orjuela-Quintana"
+    given-names: "J. Bayron"
+    affiliation: "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia"
+    orcid: "https://orcid.org/0000-0001-5090-2860"
+  - family-names: "Valenzuela-Toledo"
+    given-names: "César A."
+    affiliation: "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia"
+    orcid: "https://orcid.org/0000-0002-6380-2778"
+keywords:
+  - cosmology
+  - dark energy
+  - spherical collapse
+  - halo mass function
+  - large deviation theory
+# preferred-citation:                  # add when the paper has a reference
+#   type: article
+#   title: "..."
+#   authors: [...]
+#   journal: "..."
+#   year: 2026

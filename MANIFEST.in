@@ -1,0 +1,3 @@
+include config/cosmology.yaml
+include CHANGELOG.md CITATION.cff
+recursive-include tests *.py

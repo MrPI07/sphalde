@@ -1,0 +1,31 @@
+{
+  "title": "SPHALDE: Spherical collapse, halos and LDT density PDF for Dark Energy",
+  "description": "Python code for nonlinear spherical collapse in homogeneous dark energy models: collapse threshold and virial overdensity, Press-Schechter and Sheth-Tormen halo mass functions with full-sky cluster counts, and the matter-density PDF from Large Deviation Theory with the full nonlinear mapping obtained by backscaling.",
+  "upload_type": "software",
+  "license": "MIT",
+  "version": "1.1.0",
+  "creators": [
+    {
+      "name": "Ibarbo-Perlaza, Pedro M.",
+      "affiliation": "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia",
+      "orcid": "0000-0001-7374-7613"
+    },
+    {
+      "name": "Orjuela-Quintana, J. Bayron",
+      "affiliation": "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia",
+      "orcid": "0000-0001-5090-2860"
+    },
+    {
+      "name": "Valenzuela-Toledo, César A.",
+      "affiliation": "Departamento de Física, Universidad del Valle, 760032 Cali, Colombia",
+      "orcid": "0000-0002-6380-2778"
+    }
+  ],
+  "keywords": [
+    "cosmology",
+    "dark energy",
+    "spherical collapse",
+    "halo mass function",
+    "large deviation theory"
+  ]
+}

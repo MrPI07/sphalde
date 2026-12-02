@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# SPHALDE outputs (regenerate with run.py and the notebooks)
+outputs/
+out_*/
+figures/
+convergence_results.json
+notebooks/sphalde_style_preview.pdf
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

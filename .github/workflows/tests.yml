@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install -e ".[test]"
+      - name: Validation tests
+        run: python -m pytest -q
+      - name: Quick end-to-end run (installed command)
+        run: sphalde --models LCDM --quick --no-plots --outdir out_ci
+      - name: Quick end-to-end run (repository script)
+        run: python run.py --models CPL --quick --no-plots --tasks collapse halos --outdir out_ci2
