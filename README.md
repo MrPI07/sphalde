@@ -1,5 +1,5 @@
 # SPHALDE
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24756256.svg)](https://doi.org/10.5281/zenodo.24756256)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24839416.svg)](https://doi.org/10.5281/zenodo.24839416)
 [![tests](https://github.com/MrPI07/sphalde/actions/workflows/tests.yml/badge.svg)](https://github.com/MrPI07/sphalde/actions/workflows/tests.yml)
 
 **Spherical collapse, halos and LDT density PDF for Dark Energy**

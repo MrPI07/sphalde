@@ -3,9 +3,10 @@ message: "If you use SPHALDE, please cite the SPHALDE paper and the archived ver
 title: "SPHALDE: Spherical collapse, halos and LDT density PDF for Dark Energy"
 type: software
 version: 1.2.0
-date-released: 2026-11-27
+date-released: 2026-12-04
 license: MIT
 repository-code: "https://github.com/MrPI07/sphalde"
+doi: 10.5281/zenodo.24839416
 authors:
   - family-names: "Ibarbo-Perlaza"
     given-names: "Pedro M."

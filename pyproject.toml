@@ -49,6 +49,7 @@ sphalde = "sphalde.pipeline:cli"
 Repository = "https://github.com/MrPI07/sphalde"
 Documentation = "https://github.com/MrPI07/sphalde#readme"
 Changelog = "https://github.com/MrPI07/sphalde/blob/main/CHANGELOG.md"
+Archive = "https://doi.org/10.5281/zenodo.24839416"
 
 [tool.setuptools.packages.find]
 include = ["sphalde*"]
