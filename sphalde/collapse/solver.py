@@ -39,9 +39,11 @@ THRESHOLD = 1.0e8              # collapse threshold, delta_NL >= THRESHOLD
 RTOL_NL, ATOL_NL, MAX_STEP_NL = 1e-7, 1e-9, 0.05     # nonlinear equation
 RTOL_L,  ATOL_L,  MAX_STEP_L  = 1e-10, 1e-12, 0.02   # linear equation
 N_TURNAROUND = 500                                   # grid used to locate turnaround
+ROOT_METHOD  = "brent"     # delta_c and tau_c: "brent" (collapse time) or "bisect" (v1.1.0)
+BRENT_XTOL   = 1.0e-10     # tolerance of Brent's method: on ln(dnli) for delta_c, on tau for tau_c
 
 _NUMERICS = ("X_INI", "THRESHOLD", "RTOL_NL", "ATOL_NL", "MAX_STEP_NL",
-             "RTOL_L", "ATOL_L", "MAX_STEP_L", "N_TURNAROUND")
+             "RTOL_L", "ATOL_L", "MAX_STEP_L", "N_TURNAROUND", "ROOT_METHOD", "BRENT_XTOL")
 
 
 def get_numerics():
@@ -106,14 +108,15 @@ def _f_ini(cosmo, x_ini: float) -> float:
 # ------------------------------------------------------------------ #
 #  Low-level integrators                                              #
 # ------------------------------------------------------------------ #
-def _collapse_event():
+def _collapse_event(threshold: float = None):
     """
-    Terminal event delta_NL = THRESHOLD (read when the integration starts).
-    Integrating past the threshold towards the singularity only costs
-    ever smaller steps until the integrator gives up, and does not change
-    whether the perturbation has collapsed.
+    Terminal event delta_NL = threshold (default THRESHOLD, read when the
+    integration starts). Integrating past the threshold towards the
+    singularity only costs ever smaller steps until the integrator gives up,
+    and does not change whether the perturbation has collapsed.
     """
-    threshold = THRESHOLD
+    if threshold is None:
+        threshold = THRESHOLD
 
     def event(x, y):
         return y[0] - threshold
@@ -165,35 +168,117 @@ def _integrate_l(dnli, x_fin, cosmo, x_ini=None, rtol=None, atol=None, ms=None,
 # ------------------------------------------------------------------ #
 #  Bisection on the initial amplitude                                 #
 # ------------------------------------------------------------------ #
-def find_delta_ini(x_collapse, cosmo, n_iter=35, verbose=False, meszaros_ic=True):
+#
+# Root finding (default, method="brent"). Instead of the yes/no test
+# delta_NL(x_c) >= THRESHOLD, which only allows bisection, each integration
+# returns a continuous measure of how early or late the perturbation
+# collapses,
+#
+#     F(amplitude) = x_hit - x_c,
+#
+# with x_hit the e-fold at which delta_NL reaches the threshold. It is exact
+# (event time) when the perturbation collapses before x_c, and its
+# first-order estimate (ln T - ln delta)/(d ln delta/dx) at x_c otherwise, so
+# that F is continuous with a continuous first derivative at the root and
+# decreases monotonically with the amplitude. For delta_c the root is sought
+# in ln(amplitude), in which F is nearly linear (exactly so in EdS far from
+# collapse, where delta grows as a), so Brent's method needs far fewer
+# integrations than the ~37 of the bisection. ROOT_METHOD = "bisect" (or
+# method="bisect") keeps the original algorithm, for comparison and
+# convergence tests.
+
+
+def _collapse_offset(amp, x_fin, cosmo, x_ini=None, meszaros_ic=True, threshold=None):
+    """
+    F = x_hit - x_fin for the nonlinear perturbation of initial amplitude amp:
+    <= 0 (exact) if delta_NL reaches the threshold before x_fin, > 0 (first-order
+    estimate) otherwise.
+    """
+    if x_ini is None:
+        x_ini = X_INI
+    if threshold is None:
+        threshold = THRESHOLD
+    f0 = _f_ini(cosmo, x_ini) if meszaros_ic else 1.0
+    sol = solve_ivp(lambda x, y: odes_nonlinear(x, y, cosmo),
+                    (x_ini, x_fin), [amp, f0*amp], method="RK45",
+                    rtol=RTOL_NL, atol=ATOL_NL, max_step=MAX_STEP_NL,
+                    events=_collapse_event(threshold))
+    if sol.status == 1:                                   # collapsed before x_fin
+        return float(sol.t_events[0][0]) - x_fin
+    d, dp = sol.y[0, -1], sol.y[1, -1]
+    if not (np.isfinite(d) and np.isfinite(dp)) or d <= 0.0 or dp <= 0.0:
+        return 1.0e3                                      # far from collapse
+    return min((np.log(threshold) - np.log(d)) / (dp / d), 1.0e3)
+
+
+def _brent_collapse(F, lo, hi, widen_lo, widen_hi, xtol=None):
+    """
+    Root of the decreasing function F (F(lo) > 0 > F(hi)) with Brent's method,
+    after widening the bracket with widen_lo / widen_hi. Each value of F is
+    computed once. Returns (root, number of evaluations of F).
+    """
+    from scipy.optimize import brentq
+    cache = {}
+
+    def Fc(v):
+        if v not in cache:
+            cache[v] = F(v)
+        return cache[v]
+
+    while Fc(hi) > 0.0:
+        hi = widen_hi(hi)
+    while Fc(lo) <= 0.0:
+        lo = widen_lo(lo)
+    root = brentq(Fc, lo, hi, xtol=BRENT_XTOL if xtol is None else xtol,
+                  rtol=4.0*np.finfo(float).eps, maxiter=200)
+    return root, len(cache)
+
+
+def find_delta_ini(x_collapse, cosmo, n_iter=35, verbose=False, meszaros_ic=True,
+                   method=None):
     """
     Initial amplitude dnli for which delta_NL reaches THRESHOLD at x_collapse,
-    found by bisection, and the linearly extrapolated contrast at that epoch,
-    delta_c = delta_L(x_collapse).
+    and the linearly extrapolated contrast at that epoch, delta_c = delta_L(x_collapse).
 
-    Returns {'dnli': ..., 'dc': ...}.
+    method="brent": Brent's method on the collapse time (see above).
+    method="bisect": the original bisection on the amplitude, with n_iter steps.
+    method=None (default): ROOT_METHOD ("brent" unless changed with set_numerics).
+
+    Returns {'dnli': ..., 'dc': ..., 'n_eval': number of nonlinear integrations}.
     """
     lo, hi = 1.0e-8, 1.0e-3
-    nl = lambda d: _integrate_nl(d, x_collapse, cosmo, meszaros_ic=meszaros_ic)
+    method = ROOT_METHOD if method is None else method
+    if method == "brent":
+        F = lambda u: _collapse_offset(np.exp(u), x_collapse, cosmo, meszaros_ic=meszaros_ic)
+        ln5 = np.log(5.0)
+        u_star, n_eval = _brent_collapse(F, np.log(lo), np.log(hi),
+                                         lambda u: u - ln5, lambda u: u + ln5)
+        dnli_star = float(np.exp(u_star))
+    elif method == "bisect":
+        nl = lambda d: _integrate_nl(d, x_collapse, cosmo, meszaros_ic=meszaros_ic)
+        n_eval = 0
+        while nl(hi) < THRESHOLD:
+            hi *= 5.0; n_eval += 1
+        while nl(lo) >= THRESHOLD:
+            lo /= 5.0; n_eval += 1
+        n_eval += 2
+        for _ in range(n_iter):
+            mid = 0.5*(lo + hi)
+            if nl(mid) >= THRESHOLD:
+                hi = mid
+            else:
+                lo = mid
+        n_eval += n_iter
+        dnli_star = 0.5*(lo + hi)
+    else:
+        raise ValueError(f"method must be 'brent' or 'bisect', not {method!r}")
 
-    while nl(hi) < THRESHOLD:
-        hi *= 5.0
-    while nl(lo) >= THRESHOLD:
-        lo /= 5.0
-
-    for _ in range(n_iter):
-        mid = 0.5*(lo + hi)
-        if nl(mid) >= THRESHOLD:
-            hi = mid
-        else:
-            lo = mid
-
-    dnli_star = 0.5*(lo + hi)
     dc = _integrate_l(dnli_star, x_collapse, cosmo, meszaros_ic=meszaros_ic)
 
     if verbose:
-        print(f"  a_c={np.exp(x_collapse):.5f}  dnli*={dnli_star:.4e}  dc={dc:.8f}")
-    return {"dnli": dnli_star, "dc": dc}
+        print(f"  a_c={np.exp(x_collapse):.5f}  dnli*={dnli_star:.4e}  dc={dc:.8f}"
+              f"  ({n_eval} integrations)")
+    return {"dnli": dnli_star, "dc": dc, "n_eval": n_eval}
 
 
 # ------------------------------------------------------------------ #
@@ -543,17 +628,32 @@ class BackscalingSolver:
 
     def find_tau_critical(self, tau_lo: float = 1.0, tau_hi: float = 1.70,
                           rho_threshold: float = None,
-                          n_iter: int = 40, z_eval: float = 0.0) -> float:
+                          n_iter: int = 40, z_eval: float = 0.0,
+                          method: str = None) -> float:
         """
-        Critical value tau_c(z_eval) above which rho(tau) diverges, by bisection
-        on tau with the collapse threshold (default THRESHOLD). In EdS it equals
-        delta_c; see the paper, Sec. V, for the comparison with
+        Critical value tau_c(z_eval) above which rho(tau) diverges, i.e. reaches
+        the collapse threshold rho_threshold (default THRESHOLD). In EdS it
+        equals delta_c; see the paper, Sec. V, for the comparison with
         SphericalCollapseSolver.
+
+        method="brent": Brent's method on the collapse time, as in
+        find_delta_ini. method="bisect": the original bisection on tau, with
+        n_iter steps. method=None (default): ROOT_METHOD.
         """
         if rho_threshold is None:
             rho_threshold = THRESHOLD
         lo, hi = tau_lo, tau_hi
         G = self.get_G_linear(z_eval)
+        method = ROOT_METHOD if method is None else method
+
+        if method == "brent":
+            x_ini, x_fin = np.log(self.a_ini), -np.log(1.0 + z_eval)
+            F = lambda t: _collapse_offset(t / G, x_fin, self.cosmo, x_ini=x_ini,
+                                           meszaros_ic=True, threshold=rho_threshold - 1.0)
+            tau_c, _ = _brent_collapse(F, lo, hi, lambda t: t - 0.25, lambda t: t + 0.25)
+            return float(tau_c)
+        if method != "bisect":
+            raise ValueError(f"method must be 'brent' or 'bisect', not {method!r}")
 
         def diverges(t):
             r = solve_tau(t, self.cosmo, G_linear=G, a_ini=self.a_ini, z_eval=z_eval)["rho"]

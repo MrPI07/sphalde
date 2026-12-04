@@ -137,7 +137,7 @@ tolerances, collapse threshold, initial scale factor, τ and ρ grids) and
 reports how much δ_c, Δ_vir, τ_c and the PDF move:
 
 ```bash
-python tests/convergence.py --quick     # about 2 minutes
+python tests/convergence.py --quick     # about 20 s
 python tests/convergence.py             # 10-20 minutes
 ```
 

@@ -24,6 +24,20 @@ All notable changes to SPHALDE are listed here. Versions follow
   threshold, instead of running towards the singularity until the integrator
   gives up; `_integrate_nl` then returns the threshold. delta_c, Delta_vir and
   tau_c are unchanged.
+- delta_c and tau_c are found with Brent's method on the collapse time
+  instead of a bisection on the yes/no collapse test: each nonlinear
+  integration returns x_hit − x_c (the e-fold at which delta_NL reaches the
+  threshold, minus the target one; exact from the event when it collapses
+  earlier, first-order estimate otherwise), and the root is sought in
+  ln(amplitude) for delta_c and in tau for tau_c. About 10–14 integrations
+  per redshift instead of 37 for delta_c, 3–4 times faster in total; tau_c
+  is about 8 times faster. delta_c moves by up to 6e-8 and Delta_vir by up to
+  2e-7: this is the error of the 35-step bisection, since Brent's result
+  agrees with a 60-step bisection to 1e-11; tau_c moves by less than 1e-11.
+  `ROOT_METHOD = "bisect"` (with `set_numerics`, or `method="bisect"` in
+  `find_delta_ini` and `find_tau_critical`) restores the original algorithm;
+  `tests/convergence.py` compares both, and the tolerance `BRENT_XTOL`.
+  `find_delta_ini` also returns `n_eval`, the number of nonlinear integrations.
 - `SphericalCollapseSolver.compute_growth_factor` no longer runs a bisection
   to choose the initial amplitude of the linear equation. D(z) changes by
   less than 1e-11.

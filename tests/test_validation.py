@@ -148,6 +148,23 @@ def test_collapse_event():
     assert S._integrate_nl(0.9 * dnli, 0.0, c) < S.THRESHOLD
 
 
+def test_brent_matches_bisection():
+    """
+    Brent's method on the collapse time gives the same delta_c and tau_c as
+    the original bisection (within its precision, ~1e-7) with far fewer
+    nonlinear integrations.
+    """
+    from sphalde.collapse import solver as S
+    c = S.with_radiation(FlatFLRW(H0, get_model("LCDM")), False)
+    b = S.find_delta_ini(0.0, c, method="bisect")
+    r = S.find_delta_ini(0.0, c)
+    assert abs(r["dc"] / b["dc"] - 1) < 2e-7, (r["dc"], b["dc"])
+    assert r["n_eval"] <= 16 < b["n_eval"], (r["n_eval"], b["n_eval"])
+    bs = BackscalingSolver(FlatFLRW(H0, get_model("LCDM")), n_workers=1)
+    tb, tr = bs.find_tau_critical(method="bisect"), bs.find_tau_critical()
+    assert abs(tr / tb - 1) < 1e-9, (tr, tb)
+
+
 def test_nonabelian_hubble_crosscheck():
     """
     E(a) from the dark energy density [g(a) from w_DE] against the

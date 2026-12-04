@@ -11,7 +11,7 @@ move from the default configuration:
 
 Usage (from the repository root):
     python tests/convergence.py                    # full run (10-20 min)
-    python tests/convergence.py --quick            # no PDF and no z test (about 2 min)
+    python tests/convergence.py --quick            # no PDF and no z test (about 20 s)
     python tests/convergence.py --workers 6 --out convergence_results.json
 
 The solvers pass the changed parameters to their worker processes, whatever
@@ -50,6 +50,8 @@ VARIANTS = [
     ("collapse a_ini 1e-6",  {"X_INI": np.log(1e-6)},             {}, ("collapse",)),
     ("collapse a_ini 1e-8",  {"X_INI": np.log(1e-8)},             {}, ("collapse",)),
     ("turnaround 2000 pts", {"N_TURNAROUND": 2000},              {}, ("collapse",)),
+    ("Brent xtol x 100",    {"BRENT_XTOL": 1e-8},                {}, ("collapse", "tau_c")),
+    ("bisection (v1.1.0)",  {"ROOT_METHOD": "bisect"},           {}, ("collapse", "tau_c")),
     ("backscaling a_ini 1e-5", {}, {"a_ini_bs": 1e-5},              ("tau_c", "pdf")),
     ("tau grid 1500",     {}, {"n_tau": 1500},                    ("pdf",)),
     ("tau grid 6000",     {}, {"n_tau": 6000},                    ("pdf",)),
@@ -165,7 +167,7 @@ def main():
     print(f"\nTotal time: {time.time()-t0:.0f} s")
 
     out = {"model": args.model, "z_c": Z_C, "pdf": {"z": Z_PDF, "R": R_PDF} if do_pdf else None,
-           "defaults": {k: float(v) for k, v in S.get_numerics().items()},
+           "defaults": {k: v if isinstance(v, str) else float(v) for k, v in S.get_numerics().items()},
            "baseline": {"delta_c": base["collapse"][0].tolist(), "Delta_vir": base["collapse"][1].tolist(),
                         "tau_c": float(base["tau_c"]),
                         **({"s": base["pdf"]["s"], "norm": float(base["pdf"]["norm"]),
