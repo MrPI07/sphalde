@@ -138,7 +138,7 @@ reports how much δ_c, Δ_vir, τ_c and the PDF move:
 
 ```bash
 python tests/convergence.py --quick     # about 20 s
-python tests/convergence.py             # 10-20 minutes
+python tests/convergence.py             # about 9 minutes
 ```
 
 ## Citation

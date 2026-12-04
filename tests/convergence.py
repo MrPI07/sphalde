@@ -10,7 +10,7 @@ move from the default configuration:
   redshift interpolation: delta_c(z) interpolated from a coarser grid
 
 Usage (from the repository root):
-    python tests/convergence.py                    # full run (10-20 min)
+    python tests/convergence.py                    # full run (about 9 min)
     python tests/convergence.py --quick            # no PDF and no z test (about 20 s)
     python tests/convergence.py --workers 6 --out convergence_results.json
 
