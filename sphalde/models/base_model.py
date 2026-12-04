@@ -41,13 +41,31 @@ class DarkEnergyModel(ABC):
     def __init__(self, name: str,
                  Om_m: float  = _OM_M,
                  Om_de: float = None,
-                 Om_r: float  = _OM_R):
-        """Om_de=None sets Om_de = 1 - Om_m - Om_r (flat universe)."""
+                 Om_r: float  = None):
+        """
+        Om_de=None sets Om_de = 1 - Om_m - Om_r (flat universe).
+
+        Om_r=None gives the default Omega_r0 for h = 0.6766 and N_eff = 3.046,
+        which the solvers and the pipeline replace by the value for the actual
+        H0 and N_eff. An explicit Om_r > 0 is the model's own radiation and is
+        kept by set_radiation(True).
+        """
+        self._owns_radiation = Om_r is not None and Om_r > 0.0
+        Om_r = _OM_R if Om_r is None else float(Om_r)
         self.name  = name
         self.Om_m  = Om_m
         self.Om_de = (1.0 - Om_m - Om_r) if Om_de is None else Om_de
         self.Om_r  = Om_r
         self.Om_b  = (0.02234 / 0.14205) * Om_m
+
+    @property
+    def owns_radiation(self) -> bool:
+        """
+        True if Omega_r0 belongs to the model: passed explicitly to the
+        constructor, or evolved by a dynamical model (e.g. NonAbelian). Then
+        set_radiation(True) keeps it instead of the value for H0 and N_eff.
+        """
+        return getattr(self, "_owns_radiation", False)
 
     @abstractmethod
     def w(self, x: float) -> float:
@@ -81,9 +99,16 @@ class DarkEnergyModel(ABC):
         the Omega_i(a) are always built from self.Om_r, self.Om_m, self.Om_de.
 
         include=False -> Omega_r0 = 0
-        include=True  -> Omega_r0 of the model itself if it has one (e.g. a
-                         dynamical model that evolves radiation, such as
-                         NonAbelian); otherwise the given Om_r.
+        include=True  -> Omega_r0 of the model itself if it owns one (see
+                         owns_radiation: an explicit Om_r > 0 in the
+                         constructor, or a dynamical model that evolves
+                         radiation, such as NonAbelian); otherwise the given
+                         Om_r, or, if None, the last Om_r given to this
+                         method, or else the constructor value.
+
+        A given Om_r is remembered even with include=False, so that a later
+        set_radiation(True) (e.g. in BackscalingSolver) restores the value for
+        the H0 and N_eff of the configuration.
 
         Flatness is kept with Omega_m0 fixed: the change in Omega_r0 goes into
         Omega_DE0, or into Omega_m0 for a model without dark energy (EdS).
@@ -97,10 +122,15 @@ class DarkEnergyModel(ABC):
             self._Om_r_orig  = self.Om_r
             self._Om_m_orig  = self.Om_m
             self._Om_de_orig = self.Om_de
-        if include:
-            target = self._Om_r_orig if self._Om_r_orig > 0.0 else float(Om_r or 0.0)
-        else:
+        if Om_r is not None:
+            self._Om_r_given = float(Om_r)
+        if not include:
             target = 0.0
+        elif self.owns_radiation:
+            target = self._Om_r_orig
+        else:
+            given = getattr(self, "_Om_r_given", None)
+            target = self._Om_r_orig if given is None else given
         delta = self._Om_r_orig - target          # amount to redistribute
         self.Om_r = target
         if self._Om_de_orig > 0.0:

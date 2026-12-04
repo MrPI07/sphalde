@@ -3,6 +3,34 @@
 All notable changes to SPHALDE are listed here. Versions follow
 [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+- Omega_r0 now follows the `H0` and `N_eff` of the configuration. Before, every
+  model kept the default value for h = 0.6766 and N_eff = 3.046, because the
+  constructors passed it as if it were the model's own radiation. Outside the
+  pipeline, `BackscalingSolver` uses Omega_r0(h) for the H0 of `FlatFLRW`. A
+  model's own radiation is still kept: an explicit `Om_r > 0` in the
+  constructor, or the one evolved by a dynamical model (NonAbelian); see
+  `DarkEnergyModel.owns_radiation`. With the default configuration nothing
+  changes.
+- Values set with `set_numerics` reach the worker processes with any
+  multiprocessing start method. Before, they were inherited only with `fork`,
+  so with `spawn` (macOS, Windows) or `forkserver` (Linux from Python 3.14)
+  `tests/convergence.py` compared the default settings with themselves.
+
+### Changed
+- The nonlinear integrations stop when delta_NL reaches the collapse
+  threshold, instead of running towards the singularity until the integrator
+  gives up; `_integrate_nl` then returns the threshold. delta_c, Delta_vir and
+  tau_c are unchanged.
+- `SphericalCollapseSolver.compute_growth_factor` no longer runs a bisection
+  to choose the initial amplitude of the linear equation. D(z) changes by
+  less than 1e-11.
+- The constructors of `LCDM`, `WCDM`, `CPL` and `DynamicDEModel` take
+  `Om_r=None` by default (the default Omega_r0, replaced by the solvers and
+  the pipeline).
+
 ## [1.1.0] - 2026-11-27
 
 ### Changed

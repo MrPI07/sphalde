@@ -6,14 +6,14 @@ wCDM: constant equation of state.
 w0 = -1 recovers LambdaCDM; wCDM is CPL with wa = 0.
 """
 import numpy as np
-from sphalde.models.base_model import DarkEnergyModel, _OM_M, _OM_R
+from sphalde.models.base_model import DarkEnergyModel, _OM_M
 
 
 class WCDM(DarkEnergyModel):
     """Dark energy with constant w."""
 
     def __init__(self, w0: float = -0.9, Om_m: float = _OM_M,
-                 Om_de: float = None, Om_r: float = _OM_R):
+                 Om_de: float = None, Om_r: float = None):
         super().__init__(name="wCDM", Om_m=Om_m, Om_de=Om_de, Om_r=Om_r)
         self.w0 = w0
 

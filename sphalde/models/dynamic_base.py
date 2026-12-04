@@ -26,7 +26,7 @@ import warnings
 import numpy as np
 from scipy.integrate import solve_ivp, quad
 from scipy.interpolate import CubicSpline
-from sphalde.models.base_model import DarkEnergyModel, _OM_R
+from sphalde.models.base_model import DarkEnergyModel
 
 class DynamicDEModel(DarkEnergyModel):
     """
@@ -42,7 +42,7 @@ class DynamicDEModel(DarkEnergyModel):
     N_SPLINE = 500   # interpolation points between the initial epoch and a = 1
     A_MAX    = 10.0  # default end of the integration (1 + z = 0.1)
 
-    def __init__(self, name: str, Om_m: float, Om_de: float, Om_r: float  = _OM_R,
+    def __init__(self, name: str, Om_m: float, Om_de: float, Om_r: float = None,
                  a_max: float = None):
         super().__init__(name=name, Om_m=Om_m, Om_de=Om_de, Om_r  = Om_r)
         self.a_max = float(self.A_MAX if a_max is None else a_max)
@@ -147,10 +147,12 @@ class DynamicDEModel(DarkEnergyModel):
         self.Om_de   = self._Om_de0
 
         # if the system evolves radiation, Omega_r0 is also read from the
-        # solution, so that Om_m0 + Om_de0 + Om_r0 = 1
+        # solution, so that Om_m0 + Om_de0 + Om_r0 = 1; it is then the model's
+        # own radiation, kept by set_radiation(True)
         Om_r_end = self._extract_Om_r(sol.y[:, i_today])
         if Om_r_end is not None:
             self.Om_r = float(Om_r_end)
+            self._owns_radiation = self.Om_r > 0.0
         self.Om_b = (0.02234 / 0.14205) * self.Om_m
 
         self._splines_built = True

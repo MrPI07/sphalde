@@ -14,7 +14,8 @@ Usage (from the repository root):
     python tests/convergence.py --quick            # no PDF and no z test (about 2 min)
     python tests/convergence.py --workers 6 --out convergence_results.json
 
-On Linux the worker processes inherit the changed parameters (fork).
+The solvers pass the changed parameters to their worker processes, whatever
+the multiprocessing start method (fork, spawn or forkserver).
 """
 import os
 import sys

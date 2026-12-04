@@ -56,8 +56,9 @@ def set_numerics(**kw):
         old = set_numerics(RTOL_NL=1e-8, THRESHOLD=1e9, X_INI=np.log(1e-8))
         ...
         set_numerics(**old)        # restore
-    Returns the previous values. Worker processes inherit the new values
-    when they are created with 'fork' (the default on Linux).
+    Returns the previous values. The solvers pass the current values to
+    their worker processes (see _process_pool), whatever the start method
+    ('fork', 'spawn' or 'forkserver').
     """
     old = {}
     for k, v in kw.items():
@@ -66,6 +67,22 @@ def set_numerics(**kw):
         old[k] = globals()[k]
         globals()[k] = v
     return old
+
+
+def _apply_numerics(numerics: dict):
+    """Initializer of the worker processes: apply the parent's numerical parameters."""
+    set_numerics(**numerics)
+
+
+def _process_pool(n_workers: int, mp_context=None) -> ProcessPoolExecutor:
+    """
+    Process pool whose workers start with the numerical parameters of the
+    parent process. With 'spawn' (macOS, Windows) or 'forkserver' (Linux
+    from Python 3.14) the workers import this module afresh, so values set
+    with set_numerics would otherwise be lost.
+    """
+    return ProcessPoolExecutor(max_workers=n_workers, mp_context=mp_context,
+                               initializer=_apply_numerics, initargs=(get_numerics(),))
 
 
 # ------------------------------------------------------------------ #
@@ -89,11 +106,31 @@ def _f_ini(cosmo, x_ini: float) -> float:
 # ------------------------------------------------------------------ #
 #  Low-level integrators                                              #
 # ------------------------------------------------------------------ #
+def _collapse_event():
+    """
+    Terminal event delta_NL = THRESHOLD (read when the integration starts).
+    Integrating past the threshold towards the singularity only costs
+    ever smaller steps until the integrator gives up, and does not change
+    whether the perturbation has collapsed.
+    """
+    threshold = THRESHOLD
+
+    def event(x, y):
+        return y[0] - threshold
+    event.terminal = True
+    event.direction = 1.0
+    return event
+
+
 def _integrate_nl(dnli, x_fin, cosmo, x_ini=None, rtol=None, atol=None, ms=None,
                   meszaros_ic=False):
     """
     delta_NL at x_fin for the initial amplitude dnli at x_ini (default X_INI).
     meszaros_ic: initial derivative f_ini * dnli (Meszaros) instead of dnli.
+
+    The integration stops when delta_NL reaches THRESHOLD; the perturbation
+    has then collapsed before (or at) x_fin and THRESHOLD is returned, so that
+    the tests delta_NL >= THRESHOLD and rho = 1 + delta_NL > THRESHOLD hold.
     """
     if x_ini is None:
         x_ini = X_INI
@@ -101,9 +138,12 @@ def _integrate_nl(dnli, x_fin, cosmo, x_ini=None, rtol=None, atol=None, ms=None,
     atol = ATOL_NL if atol is None else atol
     ms   = MAX_STEP_NL if ms is None else ms
     f0 = _f_ini(cosmo, x_ini) if meszaros_ic else 1.0
+    event = _collapse_event()
     sol = solve_ivp(lambda x, y: odes_nonlinear(x, y, cosmo),
                     (x_ini, x_fin), [dnli, f0*dnli],
-                    method="RK45", rtol=rtol, atol=atol, max_step=ms)
+                    method="RK45", rtol=rtol, atol=atol, max_step=ms, events=event)
+    if sol.status == 1:                     # stopped by the collapse event
+        return max(float(sol.y[0, -1]), THRESHOLD)
     return sol.y[0, -1]
 
 
@@ -169,11 +209,12 @@ def _worker_virialization(args):
     x_c    = -np.log(1.0 + z)
     x_scan = np.linspace(x_c, X_INI, N_TURNAROUND)
 
-    # a single nonlinear integration with dense output
+    # a single nonlinear integration with dense output, stopped at THRESHOLD
     f0  = _f_ini(cosmo, X_INI) if meszaros_ic else 1.0
     sol = solve_ivp(lambda x, y: odes_nonlinear(x, y, cosmo),
                     (X_INI, x_c), [dnli, f0*dnli], method="RK45",
-                    rtol=RTOL_NL, atol=ATOL_NL, max_step=MAX_STEP_NL, dense_output=True)
+                    rtol=RTOL_NL, atol=ATOL_NL, max_step=MAX_STEP_NL, dense_output=True,
+                    events=_collapse_event())
     # delta diverges near collapse: keep only points inside the solution
     x_scan   = x_scan[x_scan <= sol.t[-1]]
     dnl_vals = sol.sol(x_scan)[0]
@@ -216,11 +257,13 @@ def with_radiation(cosmo: FlatFLRW, include: bool, Om_r: float = None) -> FlatFL
     Copy of cosmo with radiation added (include=True) or removed (include=False)
     through DarkEnergyModel.set_radiation; the original model is not modified.
     With include=True, a model without radiation of its own gets Om_r or, if
-    Om_r is None, Omega_r0(h) from T_CMB and N_eff.
+    Om_r is None, the Omega_r0 already given to the model with set_radiation
+    (the pipeline gives the one for the H0 and N_eff of the configuration) or,
+    failing that, Omega_r0(h) for cosmo.H0 with N_eff = 3.046.
     """
     from sphalde.models.base_model import omega_r_from_h
     m = copy.copy(cosmo.de_model)
-    if Om_r is None:
+    if Om_r is None and getattr(m, "_Om_r_given", None) is None:
         Om_r = omega_r_from_h(cosmo.H0 / 100.0)
     m.set_radiation(include, Om_r)
     return FlatFLRW(H0=cosmo.H0, de_model=m)
@@ -250,8 +293,6 @@ class SphericalCollapseSolver:
         self.cosmo       = with_radiation(cosmo, radiation)
         self.n_workers   = n_workers if n_workers is not None else os.cpu_count()
         self.meszaros_ic = meszaros_ic
-        self._d0         = None
-        self._dnli0      = None
 
     def compute_delta_c(self, z_collapse, verbose=False):
         """delta_c and the initial amplitude for one collapse redshift."""
@@ -261,24 +302,21 @@ class SphericalCollapseSolver:
     def compute_growth_factor(self, z_array, verbose=False):
         """
         D(z) = delta_L(a)/delta_L(a=1), normalized to D(0) = 1, from one linear
-        integration with dense output, started from the initial condition
-        that collapses at z_c = 0.
+        integration with dense output of the growing mode from X_INI.
+
+        The equation is linear, so the initial amplitude only sets the
+        normalization, which cancels in the ratio; a unit amplitude keeps the
+        error control relative (rtol) rather than absolute (atol).
         """
         if verbose:
             print(f"  Computing D(z) [{self.cosmo.de_model.name}]")
-        if self._d0 is None:
-            ci          = find_delta_ini(0.0, self.cosmo, meszaros_ic=self.meszaros_ic)
-            self._dnli0 = ci["dnli"]
-            self._d0    = _integrate_l(self._dnli0, 0.0, self.cosmo,
-                                       meszaros_ic=self.meszaros_ic)
-
         z_arr = np.atleast_1d(np.asarray(z_array, dtype=float))
         f0  = _f_ini(self.cosmo, X_INI) if self.meszaros_ic else 1.0
         sol = solve_ivp(lambda x, y: odes_linear(x, y, self.cosmo),
-                        (X_INI, 0.0), [self._dnli0, f0*self._dnli0],
+                        (X_INI, 0.0), [1.0, f0],
                         method="RK45", rtol=RTOL_L, atol=ATOL_L,
                         max_step=MAX_STEP_L, dense_output=True)
-        return sol.sol(-np.log(1.0 + z_arr))[0] / self._d0
+        return sol.sol(-np.log(1.0 + z_arr))[0] / sol.y[0, -1]
 
     def compute_virialization(self, z_collapse, ci_result=None, verbose=False):
         """Delta_vir and y_vir for one collapse redshift."""
@@ -334,7 +372,7 @@ class SphericalCollapseSolver:
                           f"({time.time()-t0:.0f}s)        ", end="\r")
         else:
             done = 0
-            with ProcessPoolExecutor(max_workers=self.n_workers) as ex:
+            with _process_pool(self.n_workers) as ex:
                 futures = [ex.submit(_worker_full, a) for a in args_list]
                 for fut in as_completed(futures):
                     z_res, dc, Dv = store(fut.result())
@@ -464,7 +502,7 @@ class BackscalingSolver:
             raw = [_worker_tau(a) for a in args_list]
         else:
             raw = []
-            with ProcessPoolExecutor(max_workers=self.n_workers) as ex:
+            with _process_pool(self.n_workers) as ex:
                 futures = [ex.submit(_worker_tau, a) for a in args_list]
                 for fut in as_completed(futures):
                     raw.append(fut.result())

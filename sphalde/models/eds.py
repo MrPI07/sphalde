@@ -12,8 +12,10 @@ class EdS(DarkEnergyModel):
 
     def __init__(self):
         # Like every model, EdS carries radiation by default: Om_m = 1 - Om_r.
-        # SphericalCollapseSolver removes it (Om_m = 1, pure EdS).
-        super().__init__(name="EdS", Om_m=1.0 - _OM_R, Om_de=0.0, Om_r=_OM_R)
+        # SphericalCollapseSolver removes it (Om_m = 1, pure EdS). Om_r is the
+        # default value (not the model's own), so the solvers and the pipeline
+        # replace it by the value for the actual H0 and N_eff.
+        super().__init__(name="EdS", Om_m=1.0 - _OM_R, Om_de=0.0)
 
     def w(self, x: float) -> float:
         return -1.0

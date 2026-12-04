@@ -11,7 +11,7 @@ Default parameters: the best fit of DESI DR2 BAO + CMB + DES-Y5 supernovae,
 w0 = -0.752, wa = -0.86 (DESI Collaboration 2025, arXiv:2503.14738, Eq. 28).
 """
 import numpy as np
-from sphalde.models.base_model import DarkEnergyModel, _OM_M, _OM_R
+from sphalde.models.base_model import DarkEnergyModel, _OM_M
 
 
 class CPL(DarkEnergyModel):
@@ -19,7 +19,7 @@ class CPL(DarkEnergyModel):
 
     def __init__(self, w0: float = -0.752, wa: float = -0.86,
                  Om_m: float = _OM_M, Om_de: float = None,
-                 Om_r: float = _OM_R):
+                 Om_r: float = None):
         super().__init__(name="CPL", Om_m=Om_m, Om_de=Om_de, Om_r=Om_r)
         self.w0 = w0
         self.wa = wa

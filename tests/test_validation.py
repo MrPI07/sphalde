@@ -98,6 +98,56 @@ def test_radiation_rule_all_models():
     assert BackscalingSolver(c0, n_workers=1).cosmo.de_model.Om_r > 0.0
 
 
+def test_radiation_follows_H0_and_Neff():
+    """
+    Omega_r0 follows the H0 and N_eff of the configuration in every stage,
+    while a model's own radiation (explicit Om_r, or evolved by NonAbelian)
+    is kept.
+    """
+    from sphalde.pipeline import load_config, build_cosmo
+    from sphalde.models import omega_r_from_h
+    cfg = load_config()
+    cfg["cosmology"].update(H0=73.0, N_eff=4.0)
+    expected = omega_r_from_h(0.73, 4.0)
+    for name in ("EdS", "LCDM", "wCDM", "CPL"):
+        for rad in (True, False):
+            c = build_cosmo(cfg, name, radiation=rad)
+            assert abs(c.de_model.Om_r - (expected if rad else 0.0)) < 1e-15, (name, rad)
+            m = BackscalingSolver(c, n_workers=1).cosmo.de_model
+            assert abs(m.Om_r / expected - 1) < 1e-12, (name, rad, m.Om_r)
+            assert abs(m.Om_m + m.Om_de + m.Om_r - 1.0) < 1e-12, name
+    # without the pipeline: Omega_r0(h) for the H0 of FlatFLRW
+    m = BackscalingSolver(FlatFLRW(73.0, get_model("LCDM")), n_workers=1).cosmo.de_model
+    assert abs(m.Om_r / omega_r_from_h(0.73) - 1) < 1e-12, m.Om_r
+    # the model's own radiation is kept
+    m = BackscalingSolver(FlatFLRW(73.0, get_model("LCDM", Om_r=5e-5)), n_workers=1).cosmo.de_model
+    assert m.Om_r == 5e-5
+    na = build_cosmo(cfg, "NonAbelian", radiation=True).de_model
+    assert na.owns_radiation and abs(na.Om_r - get_model("NonAbelian").Om_r) < 1e-15
+
+
+def test_numerics_reach_spawned_workers():
+    """set_numerics reaches worker processes started with 'spawn' (macOS, Windows)."""
+    import multiprocessing as mp
+    from sphalde.collapse import solver as S
+    old = S.set_numerics(THRESHOLD=1.0e7, RTOL_NL=1.0e-8)
+    try:
+        with S._process_pool(1, mp_context=mp.get_context("spawn")) as ex:
+            got = ex.submit(S.get_numerics).result()
+    finally:
+        S.set_numerics(**old)
+    assert got["THRESHOLD"] == 1.0e7 and got["RTOL_NL"] == 1.0e-8, got
+
+
+def test_collapse_event():
+    """An amplitude that collapses before x_fin returns at least THRESHOLD; one that does not, less."""
+    from sphalde.collapse import solver as S
+    c = S.with_radiation(_eds(), False)
+    dnli = S.find_delta_ini(0.0, c)["dnli"]
+    assert S._integrate_nl(1.5 * dnli, 0.0, c) >= S.THRESHOLD
+    assert S._integrate_nl(0.9 * dnli, 0.0, c) < S.THRESHOLD
+
+
 def test_nonabelian_hubble_crosscheck():
     """
     E(a) from the dark energy density [g(a) from w_DE] against the
