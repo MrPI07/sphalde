@@ -3,7 +3,7 @@
 All notable changes to SPHALDE are listed here. Versions follow
 [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-04
 
 ### Fixed
 - Omega_r0 now follows the `H0` and `N_eff` of the configuration. Before, every

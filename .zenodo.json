@@ -3,7 +3,7 @@
   "description": "Python code for nonlinear spherical collapse in homogeneous dark energy models: collapse threshold and virial overdensity, Press-Schechter and Sheth-Tormen halo mass functions with full-sky cluster counts, and the matter-density PDF from Large Deviation Theory with the full nonlinear mapping obtained by backscaling.",
   "upload_type": "software",
   "license": "MIT",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "creators": [
     {
       "name": "Ibarbo-Perlaza, Pedro M.",

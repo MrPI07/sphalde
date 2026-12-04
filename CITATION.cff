@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use SPHALDE, please cite the SPHALDE paper and the archived version of the software."
 title: "SPHALDE: Spherical collapse, halos and LDT density PDF for Dark Energy"
 type: software
-version: 1.1.0
+version: 1.2.0
 date-released: 2026-11-27
 license: MIT
 repository-code: "https://github.com/MrPI07/sphalde"
